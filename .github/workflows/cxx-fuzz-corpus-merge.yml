@@ -1,0 +1,147 @@
+name: "C++ - merge fuzz corpus artifacts"
+
+# Merges the corpus artifacts uploaded by cxx-fuzzing runs with upload_corpus into the corpus branch.
+#
+# The merge job runs the fuzz targets over the downloaded inputs, so it only has read permissions.
+# The commit job has write permissions, but runs no project code: it only commits the merged files.
+#
+# Call this on a schedule, more often than the corpus artifact retention period. The fuzz targets are built from
+# the branch it runs on, normally the default branch. The corpus branch must already exist.
+
+on:
+  workflow_call:
+    inputs:
+      index_repository:
+        description: 'Conan index repository name'
+        type: string
+        default: ${{ github.repository_owner }}/conan-index
+      setup:
+        type: string
+      corpus_branch:
+        description: Branch containing the fuzzing corpus, one directory per fuzz test name.
+        type: string
+        default: fuzz-corpus
+      corpus_artifact_name:
+        description: Name of the corpus artifacts uploaded by the cxx-fuzzing workflow.
+        type: string
+        default: fuzz-corpus
+
+permissions: {}
+
+jobs:
+  merge:
+    name: Merge corpus
+
+    permissions:
+      contents: read
+      actions: read
+
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vasama/actions-ubuntu:v0_7
+
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: clang
+        config: Debug
+
+    - name: Check out fuzzing corpus
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.corpus_branch }}
+        path: .fuzz-corpus
+        persist-credentials: false
+
+    - name: Download corpus artifacts
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        # TODO: Import-CxxFuzzingCorpusArtifact is not yet implemented in the module.
+        Import-CxxFuzzingCorpusArtifact `
+          -Repository '${{ github.repository }}' `
+          -Name '${{ inputs.corpus_artifact_name }}' `
+          -Path "$ENV:RUNNER_TEMP/fuzz/inputs"
+
+    - name: Merge corpus
+      id: merge
+      shell: pwsh
+      run: |
+        # TODO: Merge-CxxProjectFuzzingCorpora is not yet implemented in the module.
+        Merge-CxxProjectFuzzingCorpora `
+          -CorpusPath "$ENV:GITHUB_WORKSPACE/.fuzz-corpus" `
+          -InputPath "$ENV:RUNNER_TEMP/fuzz/inputs" `
+          -OutputPath "$ENV:RUNNER_TEMP/fuzz/merged"
+
+        $Merged = [bool](Get-ChildItem -Recurse -File -ErrorAction SilentlyContinue "$ENV:RUNNER_TEMP/fuzz/merged")
+        "merged=$($Merged.ToString().ToLowerInvariant())" | Out-File -Append $ENV:GITHUB_OUTPUT
+
+    - uses: actions/upload-artifact@v7
+      if: steps.merge.outputs.merged == 'true'
+      with:
+        name: ${{ inputs.corpus_artifact_name }}-merged
+        path: ${{ runner.temp }}/fuzz/merged
+        retention-days: 1
+
+  commit:
+    name: Commit corpus
+    needs: merge
+    if: needs.merge.outputs.merged == 'true'
+
+    permissions:
+      contents: write
+
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: ${{ github.workflow }}-${{ inputs.corpus_branch }}
+
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.corpus_branch }}
+
+    - uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.corpus_artifact_name }}-merged
+        path: ${{ runner.temp }}/fuzz/merged
+
+    - name: Commit corpus
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+
+        # The merged corpus replaces the branch contents, dropping minimized and obsolete inputs:
+        git rm -r -q --ignore-unmatch .
+        Copy-Item -Recurse -Path "$ENV:RUNNER_TEMP/fuzz/merged/*" -Destination .
+
+        git add -A
+        if (git status --porcelain) {
+          git `
+            -c 'user.name=github-actions[bot]' `
+            -c 'user.email=41898282+github-actions[bot]@users.noreply.github.com' `
+            commit -q -m "Update fuzzing corpus from ${{ github.sha }}"
+
+          git push origin 'HEAD:refs/heads/${{ inputs.corpus_branch }}'
+        } else {
+          Write-Output 'The corpus is unchanged.'
+        }

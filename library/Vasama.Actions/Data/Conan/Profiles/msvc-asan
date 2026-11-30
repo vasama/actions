@@ -1,0 +1,3 @@
+[conf]
+tools.build:cflags+=["/fsanitize=address"]
+tools.build:cxxflags+=["/fsanitize=address"]

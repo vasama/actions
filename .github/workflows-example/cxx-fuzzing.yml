@@ -1,0 +1,22 @@
+name: Fuzzing
+
+on:
+  pull_request:
+  schedule:
+  - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  fuzzing:
+    permissions:
+      contents: read
+    uses: vasama/actions/.github/workflows/cxx-fuzzing.yml@main
+    with:
+      setup: .github/Setup-CxxProject.ps1
+      # Short runs on pull requests, long runs on schedule:
+      fuzz_seconds: ${{ github.event_name == 'pull_request' && 300 || 3600 }}
+      timeout_minutes: ${{ github.event_name == 'pull_request' && 60 || 120 }}
+      # Pull request runs do not upload corpus inputs:
+      upload_corpus: ${{ github.event_name != 'pull_request' }}

@@ -1,0 +1,32 @@
+name: Export package
+run-name: "Export package: ${{ inputs.package_name }}/${{ inputs.package_version }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_name:
+        description: 'Conan package name'
+        type: string
+        required: true
+      package_version:
+        description: 'Conan package version'
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  export-package:
+    permissions:
+      contents: read
+
+    uses: vasama/actions/.github/workflows/conan-index-export-package.yml@main
+    with:
+      package_name: ${{ inputs.package_name }}
+      package_version: ${{ inputs.package_version }}
+      package_user: ${{ vars.CONAN_PACKAGE_USER }}
+      package_channel: ${{ vars.CONAN_PACKAGE_CHANNEL }}
+      remote_url: ${{ vars.CONAN_REMOTE_URL }}
+    secrets:
+      CONAN_LOGIN_USERNAME: ${{ secrets.CONAN_LOGIN_USERNAME }}
+      CONAN_PASSWORD: ${{ secrets.CONAN_PASSWORD }}

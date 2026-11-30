@@ -1,0 +1,34 @@
+name: 'vasama/actions: cxx-project-analysis'
+description: 'Analyze C++ project using Conan, CMake and an analysis tool (e.g. clang-tidy)'
+author: 'Lauri Vasama'
+
+inputs:
+  compiler:
+    description: 'C++ compiler'
+    required: true
+  config:
+    description: 'C++ build configuration name'
+    default: 'Debug'
+  analysis:
+    description: 'C++ analysis tool (tidy, intellisense)'
+    required: true
+
+runs:
+  using: composite
+  steps:
+  - name: Analysis (${{ runner.os }} - ${{ inputs.compiler }}-${{ inputs.analysis }} - ${{ inputs.config }})
+    shell: pwsh
+    env:
+      COMPILER: ${{ inputs.compiler }}
+      CONFIG: ${{ inputs.config }}
+      ANALYSIS: ${{ inputs.analysis }}
+    run: |
+      if ($IsWindows)
+      {
+        Set-VcVars
+      }
+
+      Invoke-CxxAnalysisWorkflow $ENV:ANALYSIS `
+        -Compiler $ENV:COMPILER `
+        -Configuration $ENV:CONFIG `
+        -ConanBuild missing

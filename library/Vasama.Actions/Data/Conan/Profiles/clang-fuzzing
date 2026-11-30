@@ -1,0 +1,3 @@
+[conf]
+&:tools.build:cflags+=["-fno-sanitize-recover=all", "-O1"]
+&:tools.build:cxxflags+=["-fno-sanitize-recover=all", "-O1"]

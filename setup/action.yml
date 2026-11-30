@@ -1,0 +1,42 @@
+name: 'vasama/actions: setup'
+description: 'Download and install the PowerShell module'
+author: 'Lauri Vasama'
+
+inputs:
+  version:
+    description: 'Release tag to download the module from, or "latest" for the latest release.'
+    default: latest
+
+runs:
+  using: composite
+  steps:
+  - name: Install module
+    shell: pwsh
+    env:
+      VSM_ACTIONS_VERSION: ${{ inputs.version }}
+    run: |
+      $ErrorActionPreference = 'Stop'
+
+      $Asset = 'vsm-actions-module.zip'
+      $Url = if ($ENV:VSM_ACTIONS_VERSION -eq 'latest') {
+        "https://github.com/vasama/actions/releases/latest/download/$Asset"
+      } else {
+        "https://github.com/vasama/actions/releases/download/$ENV:VSM_ACTIONS_VERSION/$Asset"
+      }
+
+      $Archive = "$ENV:RUNNER_TEMP/$Asset"
+      Invoke-WebRequest -Uri $Url -OutFile $Archive
+
+      # The module directory name must match the manifest name for autoloading.
+      $ModulesRoot = "$ENV:RUNNER_TEMP/vsm-actions/PSModules"
+      $ModulePath = "$ModulesRoot/Vasama.Actions"
+      Remove-Item -Recurse -Force -ErrorAction Ignore -LiteralPath $ModulePath
+      Expand-Archive -LiteralPath $Archive -DestinationPath $ModulePath
+      Remove-Item -LiteralPath $Archive
+
+      $Manifest = Test-ModuleManifest -Path "$ModulePath/Vasama.Actions.psd1"
+      Write-Host "Installed module $($Manifest.Name) $($Manifest.Version) from $Url"
+
+      # Subsequent pwsh steps autoload the module from here on first use of an exported function.
+      $ModulePath = $ModulesRoot, $ENV:PSModulePath -join [IO.Path]::PathSeparator
+      Add-Content -LiteralPath $ENV:GITHUB_ENV -Value "PSModulePath=$ModulePath"
