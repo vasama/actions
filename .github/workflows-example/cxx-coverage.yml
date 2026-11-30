@@ -1,0 +1,17 @@
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  coverage:
+    permissions:
+      contents: read
+    uses: vasama/actions/.github/workflows/cxx-coverage.yml@main
+    with:
+      setup: .github/Setup-CxxProject.ps1
+      windows: true

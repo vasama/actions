@@ -1,0 +1,2 @@
+-r ../../Vasama.Actions/Python/Conan/requirements.txt
+pytest

@@ -1,0 +1,36 @@
+name: Create package
+run-name: "Create package: ${{ inputs.package_name }}/${{ inputs.package_version }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_name:
+        description: 'Conan package name'
+        type: string
+        required: true
+      package_version:
+        description: 'Conan package version'
+        type: string
+        required: true
+      archive_url:
+        description: 'Package archive URL'
+        type: string
+        required: true
+      archive_hash:
+        description: 'Package archive SHA-256 hash'
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  create-package:
+    permissions:
+      contents: write
+
+    uses: vasama/actions/.github/workflows/conan-index-create-package.yml@main
+    with:
+      package_name: ${{ inputs.package_name }}
+      package_version: ${{ inputs.package_version }}
+      archive_url: ${{ inputs.archive_url }}
+      archive_hash: ${{ inputs.archive_hash }}

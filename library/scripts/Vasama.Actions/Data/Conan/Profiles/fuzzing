@@ -1,0 +1,5 @@
+[conf]
+tools.cmake.cmake_layout:build_folder_vars+=["const.fuzzing"]
+&:tools.build:cflags+=["-fsanitize=fuzzer-no-link"]
+&:tools.build:cxxflags+=["-fsanitize=fuzzer-no-link"]
+&:tools.cmake.cmaketoolchain:extra_variables={"BUILD_FUZZ_TESTING": "ON"}

@@ -1,0 +1,15 @@
+name: 'vasama/actions: setup-conan'
+description: 'Install and configure Conan'
+author: 'Lauri Vasama'
+
+runs:
+  using: composite
+  steps:
+  - name: Install Conan
+    shell: pwsh
+    run: pipx install conan
+
+  - name: Configure Conan
+    shell: pwsh
+    run: |
+      Install-ConanConfig -DefaultProfile | Out-Null

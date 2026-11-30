@@ -1,0 +1,6 @@
+[conf]
+tools.cmake.cmake_layout:build_folder_vars+=["const.coverage"]
+&:tools.build:cflags+=["-fprofile-instr-generate", "-fcoverage-mapping"]
+&:tools.build:cxxflags+=["-fprofile-instr-generate", "-fcoverage-mapping"]
+&:tools.build:exelinkflags+=["-fprofile-instr-generate"]
+&:tools.build:sharedlinkflags+=["-fprofile-instr-generate"]

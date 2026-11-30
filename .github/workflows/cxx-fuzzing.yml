@@ -1,0 +1,117 @@
+name: "C++ - continuous fuzz testing"
+
+# Builds the fuzz targets with libFuzzer, ASan and UBSan, replays their seed corpora and fuzzes each target.
+#
+# Fuzz targets are CTest tests labelled 'fuzz', registered only when the CMake variable BUILD_FUZZ_TESTING is ON.
+# The test command must be '<fuzzer executable> [libFuzzer flags] [seed corpus directories]' with '-runs=0'.
+#
+# The existing corpus is read from the corpus branch, which the maintainer must create before enabling this workflow
+# (e.g. an empty orphan branch). With upload_corpus, the new inputs are uploaded as an artifact for the
+# cxx-fuzz-corpus-merge workflow to merge into that branch.
+
+on:
+  workflow_call:
+    inputs:
+      index_repository:
+        description: 'Conan index repository name'
+        type: string
+        default: ${{ github.repository_owner }}/conan-index
+      setup:
+        type: string
+      fuzz_seconds:
+        description: Fuzzing time per target. Targets run in parallel, one per CPU.
+        type: number
+        default: 300
+      timeout_minutes:
+        description: Job timeout, including the build. Must exceed the fuzzing time.
+        type: number
+        default: 60
+      corpus_branch:
+        description: Branch containing the fuzzing corpus, one directory per fuzz test name.
+        type: string
+        default: fuzz-corpus
+      upload_corpus:
+        description: Upload the new corpus inputs for the cxx-fuzz-corpus-merge workflow to merge into the corpus branch.
+        type: boolean
+        default: false
+      corpus_artifact_name:
+        description: Name of the uploaded artifact containing the new corpus inputs.
+        type: string
+        default: fuzz-corpus
+      corpus_retention_days:
+        description: Retention of the corpus artifact. Must exceed the interval of the corpus merge workflow.
+        type: number
+        default: 7
+      artifacts_name:
+        description: Name of the uploaded artifact containing the crash inputs and fuzzer logs.
+        type: string
+        default: fuzz-artifacts
+
+permissions: {}
+
+jobs:
+  fuzzing-linux:
+    name: Linux
+
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vasama/actions-ubuntu:v0_7
+
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    # The sanitizer instrumentation applies to the project only, so the dependencies are shared with Clang builds:
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: clang
+        config: Debug
+
+    # Must come after the project checkout, which would clean it away:
+    - name: Check out fuzzing corpus
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.corpus_branch }}
+        path: .fuzz-corpus
+        persist-credentials: false
+
+    - name: Fuzz
+      shell: pwsh
+      run: |
+        Invoke-CxxFuzzingWorkflow `
+          -Compiler clang `
+          -Sanitizers asan, ubsan `
+          -MergedCorpusDirectory "$ENV:GITHUB_WORKSPACE/.fuzz-corpus" `
+          -CorpusOutputDirectory "$ENV:RUNNER_TEMP/fuzz/new-corpus" `
+          -OutputDirectory "$ENV:RUNNER_TEMP/fuzz/artifacts" `
+          -TotalTimeLimit ${{ inputs.fuzz_seconds }} `
+          -ConanBuild missing
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() }}
+      with:
+        name: ${{ inputs.artifacts_name }}
+        path: ${{ runner.temp }}/fuzz/artifacts
+        if-no-files-found: ignore
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() && inputs.upload_corpus }}
+      with:
+        name: ${{ inputs.corpus_artifact_name }}
+        path: ${{ runner.temp }}/fuzz/new-corpus
+        retention-days: ${{ inputs.corpus_retention_days }}
+        if-no-files-found: ignore

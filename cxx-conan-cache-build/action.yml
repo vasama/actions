@@ -1,0 +1,74 @@
+name: 'vasama/actions: cxx-conan-cache-build'
+description: 'Build and cache C++ project dependencies using Conan'
+author: 'Lauri Vasama'
+
+inputs:
+  compiler:
+    description: 'C++ compiler'
+    required: true
+  config:
+    description: 'C++ build configuration name'
+    required: true
+  sanitize:
+    description: 'Comma separated list of sanitizers (asan, ubsan)'
+    default: ''
+
+runs:
+  using: composite
+  steps:
+  - name: Conan package id
+    id: setup
+    shell: pwsh
+    env:
+      COMPILER: ${{ inputs.compiler }}
+      CONFIG: ${{ inputs.config }}
+      SANITIZE: ${{ inputs.sanitize }}
+    run: |
+      $ConanHome = $ENV:CONAN_HOME
+      if (!$ConanHome) {
+        $ConanHome = "$HOME/.conan2"
+      }
+
+      $CachePath = Resolve-Path -ErrorAction Stop "$ConanHome/p"
+      $Sanitizers = $ENV:SANITIZE ? ($ENV:SANITIZE -split ',') : @()
+
+      $PackageId = Get-ConanPackageId `
+        -Compiler $ENV:COMPILER `
+        -Configuration $ENV:CONFIG `
+        -Sanitizers $Sanitizers
+
+      if ($ENV:RUNNER_DEBUG) {
+        Write-Output "PackageId='$PackageId'"
+      }
+
+      "cache_path=$CachePath" | Out-File -Append $ENV:GITHUB_OUTPUT
+      "package_id=$PackageId" | Out-File -Append $ENV:GITHUB_OUTPUT
+
+  - uses: actions/cache/restore@v5
+    id: check
+    with:
+      lookup-only: true
+      key: conan-${{ steps.setup.outputs.package_id }}
+
+  - if: steps.check.outputs.cache-hit
+    name: Conan install
+    shell: pwsh
+    env:
+      COMPILER: ${{ inputs.compiler }}
+      CONFIG: ${{ inputs.config }}
+      SANITIZE: ${{ inputs.sanitize }}
+    run: |
+      $Sanitizers = $ENV:SANITIZE ? ($ENV:SANITIZE -split ',') : @()
+
+      $Project = New-CxxProject `
+        -Compiler $ENV:COMPILER `
+        -Configuration $ENV:CONFIG `
+        -Sanitizers $Sanitizers
+
+      Install-CxxConanDependencies $Project -Build missing
+
+  - if: steps.check.outputs.cache-hit
+    uses: actions/cache/save@v5
+    with:
+      path: ${{ steps.setup.outputs.cache_path }}
+      key: conan-${{ steps.setup.outputs.package_id }}

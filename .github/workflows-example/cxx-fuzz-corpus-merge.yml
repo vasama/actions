@@ -1,0 +1,17 @@
+name: Fuzzing corpus merge
+
+on:
+  schedule:
+  - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  merge:
+    permissions:
+      contents: write
+      actions: read
+    uses: vasama/actions/.github/workflows/cxx-fuzz-corpus-merge.yml@main
+    with:
+      setup: .github/Setup-CxxProject.ps1

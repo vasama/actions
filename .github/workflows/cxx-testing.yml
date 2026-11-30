@@ -1,0 +1,175 @@
+name: "C++ - testing"
+
+on:
+  workflow_call:
+    inputs:
+      index_repository:
+        description: 'Conan index repository name'
+        type: string
+        default: ${{ github.repository_owner }}/conan-index
+      setup:
+        type: string
+
+jobs:
+  linux-testing:
+    name: Linux - ${{ matrix.compiler }} - ${{ matrix.config }}
+
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vasama/actions-ubuntu:v0_7
+
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+        - clang
+        - gcc
+        config:
+        - Debug
+        - Release
+        include:
+          - config: Debug
+            sanitize: asan,ubsan
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: ${{ matrix.config }}
+        sanitize: ${{ matrix.sanitize }}
+
+    - uses: vasama/actions/cxx-project-testing@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: ${{ matrix.config }}
+        sanitize: ${{ matrix.sanitize }}
+
+  linux-analysis:
+    name: Linux - ${{ matrix.compiler }}-${{ matrix.analysis }}
+
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vasama/actions-ubuntu:v0_7
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - compiler: clang
+          analysis: tidy
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: Debug
+
+    - uses: vasama/actions/cxx-project-analysis@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        analysis: ${{ matrix.analysis }}
+
+  windows-testing:
+    name: Windows - ${{ matrix.compiler }} - ${{ matrix.config }}
+
+    runs-on: windows-2025-vs2026
+
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler:
+        - clang-cl
+        - msvc
+        config:
+        - Debug
+        - Release
+        include:
+        - compiler: msvc
+          config: Debug
+          sanitize: asan
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: ${{ matrix.config }}
+        sanitize: ${{ matrix.sanitize }}
+
+    - uses: vasama/actions/cxx-project-testing@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: ${{ matrix.config }}
+        sanitize: ${{ matrix.sanitize }}
+
+  windows-analysis:
+    name: Windows - ${{ matrix.compiler }}-${{ matrix.analysis }}
+
+    runs-on: windows-2025-vs2026
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - compiler: msvc
+          analysis: intellisense
+
+    steps:
+    - uses: actions/checkout@v7
+    - uses: vasama/actions/setup@main
+    - uses: vasama/actions/setup-conan@main
+    - uses: vasama/actions/setup-conan-index@main
+      with:
+        index_repository: ${{ inputs.index_repository }}
+
+    - name: Set up user project
+      if: ${{ inputs.setup }}
+      shell: pwsh
+      run: |
+        & '${{ inputs.setup }}'
+
+    - uses: vasama/actions/cxx-conan-cache-restore@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        config: Debug
+
+    - uses: vasama/actions/cxx-project-analysis@main
+      with:
+        compiler: ${{ matrix.compiler }}
+        analysis: ${{ matrix.analysis }}
